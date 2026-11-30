@@ -34,7 +34,7 @@ use function file_get_contents;
 use function header_remove;
 use function header;
 use function headers_list;
-use function mb_split;
+use function preg_split;
 use function ob_get_clean;
 use function ob_start;
 use function php_sapi_name;
@@ -165,7 +165,7 @@ class Debugger implements DebuggerInterface
         $emitCallback();
         $headers = [];
         foreach (headers_list() as $value) {
-            [$name, $value] = mb_split(':\s*', $value, 2);
+            [$name, $value] = preg_split('/:\s*/u', $value, 2);
             $headers[$name] = [$value];
         }
         header_remove(null);
@@ -270,7 +270,7 @@ class Debugger implements DebuggerInterface
         $code = implode(
             "\n",
             array_slice(
-                mb_split('\r?\n', file_get_contents($closureReflection->getFileName())),
+                preg_split('/\r?\n/u', file_get_contents($closureReflection->getFileName())),
                 $closureReflection->getStartLine() - 1,
                 $closureReflection->getEndLine() - $closureReflection->getStartLine() + 1
             ),

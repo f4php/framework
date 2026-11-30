@@ -51,7 +51,6 @@ use function get_class;
 use function is_a;
 use function is_object;
 use function mb_internal_encoding;
-use function mb_regex_encoding;
 use function ob_end_flush;
 use function ob_start;
 use function php_sapi_name;
@@ -209,9 +208,6 @@ class Core implements CoreApiInterface
         }
         if (false === mb_internal_encoding(encoding: Config::RESPONSE_CHARSET)) {
             throw new ErrorException(message: 'Failed to set internal character encoding');
-        }
-        if (false === mb_regex_encoding(encoding: Config::RESPONSE_CHARSET)) {
-            throw new ErrorException(message: 'Failed to set regex character encoding');
         }
         if (!empty(Config::TIMEZONE)) {
             $this->setTimezone(timezone: Config::TIMEZONE);

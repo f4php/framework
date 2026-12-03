@@ -55,6 +55,32 @@ final class RouteTest extends TestCase
         $this->assertSame(true, $route->checkMatch(request: $request, response: $response));
     }
 
+    public function testVersionedUuidMatching(): void
+    {
+        $samples = [
+            1 => 'c232ab00-9414-11ec-b3c8-9f6bdeced846',
+            2 => '000003e8-9414-21ec-8b00-325096b39f47',
+            3 => '5df41881-3aed-3515-88a7-2f4a814cf09e',
+            4 => '9c5b94b1-35ad-49bb-b118-8e8fc24abf80',
+            5 => '2ed6657d-e927-568b-95e1-2665a8aea6a2',
+            6 => '1ec9414c-232a-6b00-b3c8-9f6bdeced846',
+            7 => '017f22e2-79b0-7cc3-98c4-dc0c0c07398f',
+            8 => '2489e9ad-2ee2-8e00-8ec9-32d5f69181c0',
+        ];
+        foreach ($samples as $version => $uuid) {
+            $route = new Route("/entities/{id:uuid{$version}}", function (string $id): void {});
+            foreach ($samples as $otherVersion => $otherUuid) {
+                $request = new MockRequest(requestMethod: 'GET', requestPath: "/entities/{$otherUuid}");
+                $response = new MockResponse(responseFormat: 'text/html');
+                $this->assertSame($version === $otherVersion, $route->checkMatch(request: $request, response: $response), "uuid{$version} vs v{$otherVersion}");
+            }
+        }
+        // wrong variant nibble must not match
+        $route = new Route('/entities/{id:uuid4}', function (string $id): void {});
+        $request = new MockRequest(requestMethod: 'GET', requestPath: '/entities/9c5b94b1-35ad-49bb-c118-8e8fc24abf80');
+        $this->assertSame(false, $route->checkMatch(request: $request, response: new MockResponse(responseFormat: 'text/html')));
+    }
+
     public function testPositiveIntegerMatching(): void
     {
         $requestMethod = 'GET';

@@ -105,7 +105,7 @@ class Route implements RouteInterface
         $methods = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'CONNECT', 'OPTIONS', 'TRACE'];
         $methodDefinitionPattern = implode(separator: '|', array: $methods) . ')(\|(' . implode(separator: '|', array: $methods) . ')){0,' . (count(value: $methods) - 1) . '}';
         $parameterNameDefinitionPattern = '(?<parameterNameDefinition>[a-zA-Z_][a-zA-Z0-9_]*?)';
-        $parameterTypeDefinitionPattern = "(?<parameterTypeDefinition>(any|bool|float|int|regexp|string|uuid|uuid4))";
+        $parameterTypeDefinitionPattern = "(?<parameterTypeDefinition>(any|bool|float|int|regexp|string|uuid[1-8]?))";
         $parameterTypeOptionsDefinitionPattern = '\((?<parameterTypeOptionsDefinition>.*?)\)';
         $parameterDefinitionPattern = "(?<parameterDefinition>\{{$parameterNameDefinitionPattern}(\s*\:\s*{$parameterTypeDefinitionPattern}({$parameterTypeOptionsDefinitionPattern})?)?\})";
         $prefixedLiteralPathDefinitionPattern = '(?<prefixedLiteralPathDefinition>[^\{\}\/\.]*?)';
@@ -150,7 +150,8 @@ class Route implements RouteInterface
                                 default => $match['parameterTypeOptionsDefinition']
                             },
                         'uuid' => '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
-                        'uuid4' => '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}',
+                        'uuid1', 'uuid2', 'uuid3', 'uuid4', 'uuid5', 'uuid6', 'uuid7', 'uuid8' =>
+                            '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-' . $type[4] . '[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}',
                         default => '[^\/]+?' // same as string
                     };
                     $typeCastHandlers[$name] = match ($type) {

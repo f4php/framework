@@ -142,7 +142,7 @@ class Route implements RouteInterface
                     $name = $match['parameterNameDefinition'];
                     $pattern = match ($type) {
                         'any' => '.+?',
-                        'bool' => '[true|false]',
+                        'bool' => '(?:true|false)',
                         'float' => '[\-\+]?[0-9]+(\.[0-9]+?)?',
                         'int' => '[\-\+]?[0-9]+?',
                         'regexp' => match (empty($match['parameterTypeOptionsDefinition'])) {

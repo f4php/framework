@@ -140,12 +140,13 @@ final class RouteTest extends TestCase
 
         $routePathDefinition = '/entities/{state:bool}';
         $route = new Route($routePathDefinition, function (bool $state): void {});
-        $this->assertSame(false, $route->checkMatch(request: $request, response: $response));
+        $this->assertSame(true, $route->checkMatch(request: $request, response: $response));
+        $this->assertSame(['state' => true], $route->getRequestParameters(request: $request));
 
         $requestPath = '/entities/false';
-        $routePathDefinition = '/entities/{state:bool}';
-        $route = new Route($routePathDefinition, function (bool $state): void {});
-        $this->assertSame(false, $route->checkMatch(request: $request, response: $response));
+        $request = new MockRequest(requestMethod: $requestMethod, requestPath: $requestPath);
+        $this->assertSame(true, $route->checkMatch(request: $request, response: $response));
+        $this->assertSame(['state' => false], $route->getRequestParameters(request: $request));
     }
 
     public function testMethodMismatching(): void

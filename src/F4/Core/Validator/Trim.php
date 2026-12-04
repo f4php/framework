@@ -13,13 +13,16 @@ use function mb_trim;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class Trim implements ValidatorAttributeInterface
 {
+    use CanReadStringInputTrait;
+
     public function __construct(protected readonly ?string $characters = null) {}
 
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
-        return mb_trim(
-            string: $value, 
-            characters: $this->characters
+        $string = $this->readString(value: $value);
+        return $string === null ? null : mb_trim(
+            string: $string,
+            characters: $this->characters,
         );
     }
 

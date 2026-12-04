@@ -11,8 +11,10 @@ use F4\Core\Validator\ValidatorAttributeInterface;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class UnsafeString implements ValidatorAttributeInterface
 {
+    use CanReadStringInputTrait;
+
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
-        return (string) $value;
+        return $this->readString(value: $value);
     }
 }

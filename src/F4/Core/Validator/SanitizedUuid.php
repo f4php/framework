@@ -13,6 +13,8 @@ use F4\Core\Validator\ValidatorAttributeInterface;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class SanitizedUuid implements ValidatorAttributeInterface
 {
+    use CanReadStringInputTrait;
+
     protected const array PATTERNS = [
         0 => '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/',
         1 => '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-1[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/',
@@ -28,9 +30,10 @@ class SanitizedUuid implements ValidatorAttributeInterface
     }
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
-        return match (Preg::isMatch(pattern: self::PATTERNS[$this->version], subject: $value ?? '')) {
+        $string = $this->readString(value: $value);
+        return match ($string !== null && Preg::isMatch(pattern: self::PATTERNS[$this->version], subject: $string)) {
             false => null,
-            default => $value
+            default => $string
         };
     }
 }

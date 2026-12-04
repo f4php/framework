@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 namespace F4\Tests\Core;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use F4\Core\Validator;
@@ -856,5 +857,72 @@ final class ValidatorTest extends TestCase
                 'string1' => 'abac',
             ],
         );
+    }
+
+    /**
+     * String filters with a nullable and a non-nullable parameter, a scalar input and its result, and a string input and its result.
+     */
+    public static function stringFilterProvider(): array
+    {
+        $uuid = '0b0a3c2e-6f1d-4c8a-9b7e-2d5f8e1a4c3b';
+        return [
+            'Trim' => [
+                fn(#[Trim] ?string $q = null) => null,
+                fn(#[Trim] string $q = 'ok') => null,
+                42, '42', '  text  ', 'text',
+            ],
+            'TruncateAt' => [
+                fn(#[TruncateAt(2)] ?string $q = null) => null,
+                fn(#[TruncateAt(2)] string $q = 'ok') => null,
+                425, '42', 'text', 'te',
+            ],
+            'RegExp' => [
+                fn(#[RegExp('/^(\\d+)/', 1)] ?string $q = null) => null,
+                fn(#[RegExp('/^(\\d+)/', 1)] string $q = 'ok') => null,
+                42, '42', '7 days', '7',
+            ],
+            'Replace' => [
+                fn(#[Replace('\\s+', ' ')] ?string $q = null) => null,
+                fn(#[Replace('\\s+', ' ')] string $q = 'ok') => null,
+                42, '42', "a \t b", 'a b',
+            ],
+            'UnsafeString' => [
+                fn(#[UnsafeString] ?string $q = null) => null,
+                fn(#[UnsafeString] string $q = 'ok') => null,
+                42, '42', '<p>', '<p>',
+            ],
+            'SanitizedUuid' => [
+                fn(#[SanitizedUuid(4)] ?string $q = null) => null,
+                fn(#[SanitizedUuid(4)] string $q = 'ok') => null,
+                42, null, $uuid, $uuid,
+            ],
+        ];
+    }
+    #[DataProvider('stringFilterProvider')]
+    public function testStringFilterInputs(callable $nullable, callable $withDefault, mixed $scalar, ?string $expectedFromScalar, string $string, string $expectedFromString): void
+    {
+        $validator = new Validator();
+        $filtered = fn(callable $handler, array $arguments): mixed => $validator->getFilteredArguments($handler(...), $arguments)['q'];
+
+        // Missing input and arrays become null, so the parameter's default applies.
+        // A missing value is filtered as its default, so the defaults here pass every filter unchanged.
+        $this->assertNull($filtered($nullable, []));
+        $this->assertSame('ok', $filtered($withDefault, []));
+        $this->assertNull($filtered($nullable, ['q' => ['x']]));
+        $this->assertSame('ok', $filtered($withDefault, ['q' => ['x']]));
+
+        // Other scalars are read as strings.
+        $this->assertSame($expectedFromScalar, $filtered($nullable, ['q' => $scalar]));
+        $this->assertSame($expectedFromString, $filtered($nullable, ['q' => $string]));
+    }
+    public function testDefaultValueAfterTrimWithMissingInput(): void
+    {
+        $validator = new Validator();
+        $arguments = $validator->getFilteredArguments(
+            function (#[Trim, DefaultValue('default')] string $trim1): void {
+            },
+            [],
+        );
+        $this->assertSame('default', $arguments['trim1']);
     }
 }

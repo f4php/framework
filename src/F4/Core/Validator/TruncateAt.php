@@ -14,6 +14,8 @@ use function mb_substr;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class TruncateAt implements ValidatorAttributeInterface
 {
+    use CanReadStringInputTrait;
+
     public function __construct(protected readonly int $length) {
         if($length < 0) {
             throw new InvalidArgumentException('Length must be non-negative');
@@ -21,8 +23,9 @@ class TruncateAt implements ValidatorAttributeInterface
     }
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
-        return mb_substr(
-            string: $value,
+        $string = $this->readString(value: $value);
+        return $string === null ? null : mb_substr(
+            string: $string,
             start: 0,
             length: $this->length,
         );

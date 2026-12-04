@@ -199,12 +199,7 @@ class Core implements CoreApiInterface
                 $format = $this->getResponse() ? $this->getResponseFormat() : Config::DEFAULT_RESPONSE_FORMAT;
                 ExceptionRenderer::handleException(exception: $exception, format: $format);
             });
-            set_error_handler(callback: function ($errno, $errstr, $errfile, $errline): bool {
-                if (error_reporting() === 0) {
-                    return true; // originating statement used "@" to disable error checking
-                }
-                throw new ErrorException(message: $errstr, code: 500, severity: $errno, filename: $errfile, line: $errline);
-            }, error_levels: E_ALL);
+            set_error_handler(callback: $this->handleError(...), error_levels: E_ALL);
         }
         if (false === mb_internal_encoding(encoding: Config::RESPONSE_CHARSET)) {
             throw new ErrorException(message: 'Failed to set internal character encoding');
@@ -289,6 +284,17 @@ class Core implements CoreApiInterface
         if (!$this->emit(response: $this->getResponse(), request: $this->getRequest())) {
             throw new ErrorException(message: 'Failed to emit response');
         }
+    }
+    /**
+     * Turns an error into an ErrorException unless error_reporting() masks its level.
+     * Statements silenced with "@" are masked too: PHP 8 narrows error_reporting() for them.
+     */
+    protected function handleError(int $errno, string $errstr, string $errfile, int $errline): bool
+    {
+        if (!(error_reporting() & $errno)) {
+            return false;
+        }
+        throw new ErrorException(message: $errstr, code: 500, severity: $errno, filename: $errfile, line: $errline);
     }
     protected function restoreEnvironmentNormally(bool $skipOutputBuffering = false, bool $skipErrorHandling = false): void
     {

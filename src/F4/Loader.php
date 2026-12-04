@@ -139,13 +139,13 @@ class Loader
                             $attributeInstance = $reflectionAttribute->newInstance();
                             $constantValue = $attributeInstance->getValue();
                             $arguments = $reflectionAttribute->getArguments();
-                            $constantComments[] = 'Populated from ' . $arguments['name'] ?? $arguments[0] . ' environment variable';
+                            $constantComments[] = 'Populated from ' . ($arguments['name'] ?? $arguments[0]) . ' environment variable';
                         }
                     }
                     if ($reflectionAttributesFromIni = $reflectionClassConstant->getAttributes(name: FromIniFile::class, flags: ReflectionAttribute::IS_INSTANCEOF)) {
                         foreach ($reflectionAttributesFromIni as $reflectionAttribute) {
                             $attributeInstance = $reflectionAttribute->newInstance();
-                            $attributeInstance->setPath(__DIR__ . '/../config/');
+                            $attributeInstance->setProjectPath(self::$path);
                             $constantValue = $attributeInstance->getValue();
                             $arguments = $reflectionAttribute->getArguments();
                             $constantComments[] = 'Populated from ' . ($arguments['name'] ?? $arguments[0]) . ' in ' . (($arguments['file'] ?? $arguments[1] ?? null) ?: FromIniFile::DEFAULT_PATH) . ' file';

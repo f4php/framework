@@ -14,11 +14,13 @@ use function is_bool;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class IsBool implements ValidatorAttributeInterface
 {
+    use CanDescribeInputTrait;
+
     public function __construct() {}
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
         return match (is_bool(value: $value)) {
-            false => throw new ValidationFailedException(message: "'{$value}' is not a valid boolean")
+            false => throw new ValidationFailedException(message: "{$this->describeInput($value)} is not a valid boolean")
                 ->withContext($context),
             default => $value
         };

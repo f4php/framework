@@ -14,11 +14,13 @@ use function is_float;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class IsFloat implements ValidatorAttributeInterface
 {
+    use CanDescribeInputTrait;
+
     public function __construct() {}
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
         return match (is_float(value: $value)) {
-            false => throw new ValidationFailedException(message: "{$value} is not a valid email address")
+            false => throw new ValidationFailedException(message: "{$this->describeInput($value)} is not a float")
                 ->withContext($context),
             default => $value
         };

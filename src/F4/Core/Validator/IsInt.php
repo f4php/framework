@@ -14,11 +14,13 @@ use function is_int;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class IsInt implements ValidatorAttributeInterface
 {
+    use CanDescribeInputTrait;
+
     public function __construct() {}
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
         return match (is_int(value: $value)) {
-            false => throw new ValidationFailedException(message: "'{$value}' is not an integer")
+            false => throw new ValidationFailedException(message: "{$this->describeInput($value)} is not an integer")
                 ->withContext($context),
             default => $value
         };

@@ -14,11 +14,13 @@ use function in_array;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class IsOneOf implements ValidatorAttributeInterface
 {
+    use CanDescribeInputTrait;
+
     public function __construct(protected readonly array $values) {}
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
         return match (in_array(needle: $value, haystack: $this->values, strict: true)) {
-            false => throw new ValidationFailedException(message: "'{$value}' is not one of the required values")
+            false => throw new ValidationFailedException(message: "{$this->describeInput($value)} is not one of the required values")
                 ->withContext($context),
             default => $value
         };

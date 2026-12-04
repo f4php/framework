@@ -14,11 +14,13 @@ use function is_numeric;
 #[Attribute(Attribute::TARGET_PARAMETER)]
 class IsLessThanOrEqual implements ValidatorAttributeInterface
 {
+    use CanDescribeInputTrait;
+
     public function __construct(protected readonly int $target) {}
     public function getFilteredValue(mixed $value, ValidationContextInterface $context): mixed
     {
         return match (is_numeric(value: $value) && ($value <= $this->target)) {
-            false => throw new ValidationFailedException(message: "'{$value}' is not in the correct range")
+            false => throw new ValidationFailedException(message: "{$this->describeInput($value)} is not in the correct range")
                 ->withContext($context),
             default => $value
         };

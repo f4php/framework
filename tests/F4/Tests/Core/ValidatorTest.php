@@ -47,6 +47,8 @@ use F4\Core\Validator\SanitizedUuid;
 use F4\Core\Validator\Trim;
 use F4\Core\Validator\TruncateAt;
 use F4\Core\Validator\UnsafeString;
+use F4\Core\Validator\ValidationContext;
+use F4\Core\Validator\ValidatorAttributeInterface;
 
 use ErrorException;
 use InvalidArgumentException;
@@ -924,5 +926,109 @@ final class ValidatorTest extends TestCase
             [],
         );
         $this->assertSame('default', $arguments['trim1']);
+    }
+
+    public static function rejectingAttributeProvider(): array
+    {
+        $attributes = [
+            'IsBool' => new IsBool(),
+            'IsBoolean' => new IsBoolean(),
+            'IsDivisibleBy' => new IsDivisibleBy(3),
+            'IsEmail' => new IsEmail(),
+            'IsFloat' => new IsFloat(),
+            'IsGreaterThan' => new IsGreaterThan(10),
+            'IsGreaterThanOrEqual' => new IsGreaterThanOrEqual(10),
+            'IsInt' => new IsInt(),
+            'IsInteger' => new IsInteger(),
+            'IsIpAddress' => new IsIpAddress(),
+            'IsLessThan' => new IsLessThan(0),
+            'IsLessThanOrEqual' => new IsLessThanOrEqual(0),
+            'IsNotEmpty' => new IsNotEmpty(),
+            'IsOneOf' => new IsOneOf(['a', 'b']),
+            'IsRegExpMatch' => new IsRegExpMatch('/^a+$/'),
+            'IsUrl' => new IsUrl(),
+            'IsUuid' => new IsUuid(4),
+        ];
+        // request input that each attribute must reject: missing, an array (?x[]=1), a wrong scalar
+        $inputs = ['null' => null, 'array' => ['1'], 'scalar' => 'xyz'];
+        $cases = [];
+        foreach ($attributes as $name => $attribute) {
+            foreach ($inputs as $label => $input) {
+                if ($name === 'IsNotEmpty' && $label !== 'null') {
+                    continue; // a non-empty array or string is valid for IsNotEmpty
+                }
+                $cases["{$name} with {$label}"] = [$attribute, $input];
+            }
+        }
+        return $cases;
+    }
+    #[DataProvider('rejectingAttributeProvider')]
+    public function testIsAttributesRejectInvalidInputWithoutErrors(ValidatorAttributeInterface $attribute, mixed $input): void
+    {
+        // F4 turns every PHP warning into an ErrorException, so a warning here must fail the test
+        set_error_handler(static function (int $errno, string $errstr): never {
+            throw new ErrorException($errstr, 0, $errno);
+        });
+        try {
+            $attribute->getFilteredValue($input, new ValidationContext());
+            $this->fail('Expected a ValidationFailedException');
+        } catch (ValidationFailedException $exception) {
+            $this->assertNotSame('', $exception->getMessage());
+        } finally {
+            restore_error_handler();
+        }
+    }
+    public function testScalarInputIsMatchedAsString(): void
+    {
+        $context = new ValidationContext();
+        $this->assertSame(123, (new IsRegExpMatch('/^\d+$/'))->getFilteredValue(123, $context));
+        $this->assertSame(
+            '20000000-0000-4000-8000-000000000001',
+            (new IsUuid(4))->getFilteredValue('20000000-0000-4000-8000-000000000001', $context),
+        );
+    }
+    public function testMissingNestedKeyFailsValidationWithItsPath(): void
+    {
+        $validator = new Validator();
+        try {
+            $validator->getFilteredArguments(
+                function (
+                    #[ArrayOf(new ArrayKeys([
+                        'title' => new Trim(),
+                        'dueOn' => new IsRegExpMatch('/^\d{4}-\d{2}-\d{2}$/'),
+                    ]))]
+                    array $tasks = [],
+                ): void {},
+                ['tasks' => [['title' => 'Draft']]],
+            );
+            $this->fail('Expected a ValidationFailedException');
+        } catch (ValidationFailedException $exception) {
+            $this->assertSame('tasks[0][dueOn]', $exception->getContext()->getPathAsString());
+            $this->assertSame('null did not match regular expression', $exception->getMessage());
+        }
+    }
+    public function testIsDivisibleByAcceptsIntegerStrings(): void
+    {
+        $this->assertSame('9', (new IsDivisibleBy(3))->getFilteredValue('9', new ValidationContext()));
+    }
+    public function testIsDivisibleByRejectsDecimalStrings(): void
+    {
+        $this->expectException(ValidationFailedException::class);
+        $this->expectExceptionMessage("'1.5' is not divisible by 3");
+        (new IsDivisibleBy(3))->getFilteredValue('1.5', new ValidationContext());
+    }
+    public function testIsDivisibleByRejectsZeroDivisor(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new IsDivisibleBy(0);
+    }
+    public function testComparisonMessagesNameTheTarget(): void
+    {
+        try {
+            (new IsGreaterThan(10))->getFilteredValue(5, new ValidationContext());
+            $this->fail('Expected a ValidationFailedException');
+        } catch (ValidationFailedException $exception) {
+            $this->assertSame("'5' is not greater than 10", $exception->getMessage());
+        }
     }
 }

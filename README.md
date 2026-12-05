@@ -2,6 +2,8 @@
 
 This is F4, a lightweight PHP/PostgreSQL-based web application development framework.
 
+Recipes for F4 and its packages are at [f4php.org](https://f4php.org/).
+
 # Quick start
 
 To quickly start a new application, you should refer to [f4php/f4](https://github.com/f4php/f4) package, which works as a self-documented skeletal application.

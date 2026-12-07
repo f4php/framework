@@ -6,10 +6,10 @@ namespace F4\Core;
 
 use Throwable;
 
-use F4\Config;
 use F4\HookManager;
 use F4\SessionRuntime;
 use F4\SessionRuntimeLevel;
+use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\ExceptionHandlerTrait;
 use F4\Core\MiddlewareAwareTrait;
 use F4\Core\Route;
@@ -111,23 +111,20 @@ class RouteGroup implements RouteGroupInterface
                     HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP_REQUEST_MIDDLEWARE, context: ['request' => $request, 'routeGroup' => $this, 'middleware' => $this->requestMiddleware]);
                 }
                 HookManager::triggerHook(hookName: HookManager::BEFORE_ROUTE_GROUP, context: ['routeGroup' => $this]);
-                /**
-                 * In hierarchy mode the route's own session handler applies to the route only.
-                 * Otherwise the Router has already applied the most specific handler to the whole group.
-                 */
-                $routeSessionHandler = $this->useSessionHierarchy() ? $route->getSessionHandler() : null;
-                if ($routeSessionHandler) {
-                    SessionRuntime::close();
-                    SessionRuntime::set(SessionRuntimeLevel::ROUTE, $routeSessionHandler);
-                    SessionRuntime::start();
+                $routeHandler = $route->getSessionHandler();
+                if ($routeHandler !== null) {
+                    SessionRuntime::startSession(SessionRuntimeLevel::ROUTE, $routeHandler);
                 }
                 try {
                     $result = $route->invoke($request, $response, $this->pathPrefix);
+                } catch (SessionRuntimeException $exception) {
+                    if ($routeHandler !== null) {
+                        SessionRuntime::discardSession(SessionRuntimeLevel::ROUTE);
+                    }
+                    throw $exception;
                 } finally {
-                    if ($routeSessionHandler) {
-                        SessionRuntime::close();
-                        SessionRuntime::set(SessionRuntimeLevel::ROUTE, null);
-                        SessionRuntime::start();
+                    if ($routeHandler !== null) {
+                        SessionRuntime::closeSession(SessionRuntimeLevel::ROUTE);
                     }
                 }
                 HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP, context: ['routeGroup' => $this]);
@@ -139,6 +136,8 @@ class RouteGroup implements RouteGroupInterface
                     };
                     HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP_RESPONSE_MIDDLEWARE, context: ['response' => $response, 'routeGroup' => $this, 'middleware' => $this->responseMiddleware]);
                 }
+            } catch (SessionRuntimeException $exception) {
+                throw $exception;
             } catch (Throwable $exception) {
                 foreach ($this->exceptionHandlers as $className => $handler) {
                     if (!$className || ($exception instanceof $className)) {
@@ -154,9 +153,5 @@ class RouteGroup implements RouteGroupInterface
             }
         }
         return $result;
-    }
-    protected function useSessionHierarchy(): bool
-    {
-        return Config::SESSION_HANDLERS_HIERARCHY;
     }
 }

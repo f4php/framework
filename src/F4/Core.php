@@ -28,6 +28,7 @@ use F4\Core\CanExtractLocaleFromExtensionTrait;
 
 use F4\Core\CoreApiInterface;
 use F4\Core\DebuggerInterface;
+use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\ExceptionRenderer;
 
 use F4\Core\LocalizerInterface;
@@ -61,7 +62,6 @@ use function php_sapi_name;
 use function restore_error_handler;
 use function restore_exception_handler;
 use function set_error_handler;
-use function session_status;
 use function set_exception_handler;
 
 class Core implements CoreApiInterface
@@ -96,7 +96,7 @@ class Core implements CoreApiInterface
         $this->setRouter(router: $router);
         $localizer = new $localizerClassName();
         $this->setLocalizer(localizer: $localizer);
-        SessionRuntime::set(SessionRuntimeLevel::APP, match (Config::SESSION_ENABLED) {
+        SessionRuntime::setHandler(SessionRuntimeLevel::APP, match (Config::SESSION_ENABLED) {
             true => new $sessionHandlerClassName(),
             default => new NullSessionHandler(),
         });
@@ -213,10 +213,7 @@ class Core implements CoreApiInterface
         if (!empty(Config::TIMEZONE)) {
             $this->setTimezone(timezone: Config::TIMEZONE);
         }
-        // The app-wide session handler (a NullSessionHandler when sessions are disabled) sits at the APP level
-        if (!SessionRuntime::start()) {
-            throw new ErrorException('Failed to initialize session');
-        }
+        SessionRuntime::startSession(SessionRuntimeLevel::APP);
     }
     protected function setupLocalizerNormally(): static
     {
@@ -233,7 +230,7 @@ class Core implements CoreApiInterface
         arsort($serverLocales);
         $negotiatedLocale = (string)array_values(array_intersect($clientLocales, array_keys($serverLocales)))[0] ?? '';
         $this->setLocale($negotiatedLocale); // will throw on unsupported locale
-        if(Config::REMEMBER_LOCALE) {
+        if (Config::REMEMBER_LOCALE) {
             $_SESSION['F4']['locale'] = $negotiatedLocale;
         }
         return $this;
@@ -263,9 +260,14 @@ class Core implements CoreApiInterface
     }
     protected function processRequestNormally(): void
     {
-        $this->router->invokeMatchingRoutes(request: $this->request, response: $this->response);
-        // Commit session changes as early as possible to release locks and improve concurrency
-        SessionRuntime::close();
+        try {
+            $this->router->invokeMatchingRoutes(request: $this->request, response: $this->response);
+        } catch (SessionRuntimeException $exception) {
+            SessionRuntime::discardSession(SessionRuntimeLevel::APP);
+            throw $exception;
+        } finally {
+            SessionRuntime::closeSession(SessionRuntimeLevel::APP);
+        }
     }
     protected function emitResponseNormally(): void
     {
@@ -292,6 +294,11 @@ class Core implements CoreApiInterface
     }
     protected function restoreEnvironmentNormally(bool $skipOutputBuffering = false, bool $skipErrorHandling = false): void
     {
+        // A hook can reopen the app session after routing has committed it.
+        if (SessionRuntime::isSessionActive(SessionRuntimeLevel::APP)) {
+            SessionRuntime::closeSession(SessionRuntimeLevel::APP);
+        }
+        SessionRuntime::releaseHandler(SessionRuntimeLevel::APP);
         if (!$skipOutputBuffering) {
             $this->flushOutputBufferCapture();
         }
@@ -299,7 +306,6 @@ class Core implements CoreApiInterface
             restore_error_handler();
             restore_exception_handler();
         }
-        SessionRuntime::set(SessionRuntimeLevel::APP, null);
     }
     protected function enableOutputBufferCapture(): void
     {
@@ -413,7 +419,7 @@ class Core implements CoreApiInterface
         return $this->router;
     }
     /**
-     * The session handler that owns the live session: the most specific one in SessionRuntime.
+     * The session handler selected for the current scope.
      */
     public function getSessionHandler(): SessionHandlerInterface
     {
@@ -424,10 +430,7 @@ class Core implements CoreApiInterface
      */
     public function setSessionHandler(SessionHandlerInterface $sessionHandler): static
     {
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            throw new LogicException(message: 'The app-wide session handler cannot be replaced while a session is active');
-        }
-        SessionRuntime::set(SessionRuntimeLevel::APP, $sessionHandler);
+        SessionRuntime::setHandler(SessionRuntimeLevel::APP, $sessionHandler);
         return $this;
     }
     public function getLocalizer(): LocalizerInterface

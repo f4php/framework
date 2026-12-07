@@ -7,6 +7,7 @@ namespace F4\Core;
 use Throwable;
 
 use F4\Core\Exception\HttpException;
+use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\ExceptionHandlerTrait;
 use F4\Core\MiddlewareAwareTrait;
 use F4\Core\RequestInterface;
@@ -102,28 +103,22 @@ class Router implements RouterInterface
                     if ($matchingRoute && ($template = $matchingRoute->getTemplate($response->getResponseFormat()))) {
                         $response->setTemplate($template);
                     }
-                    /**
-                     * Apply the session handler for the matched group / route:
-                     * in hierarchy mode the group's (the RouteGroup applies the route's),
-                     * otherwise the most specific one, skipping the middle level.
-                     */
-                    [$sessionLevel, $sessionHandler] = match (true) {
-                        $this->useSessionHierarchy() => [SessionRuntimeLevel::ROUTE_GROUP, $matchingRouteGroup->getSessionHandler()],
-                        $matchingRoute?->getSessionHandler() !== null => [SessionRuntimeLevel::ROUTE, $matchingRoute->getSessionHandler()],
-                        default => [SessionRuntimeLevel::ROUTE_GROUP, $matchingRouteGroup->getSessionHandler()],
-                    };
-                    if ($sessionHandler) {
-                        SessionRuntime::close();
-                        SessionRuntime::set($sessionLevel, $sessionHandler);
-                        SessionRuntime::start();
+                    $groupHandler = Config::SESSION_HANDLERS_HIERARCHY || $matchingRoute?->getSessionHandler() === null
+                        ? $matchingRouteGroup->getSessionHandler()
+                        : null;
+                    if ($groupHandler !== null) {
+                        SessionRuntime::startSession(SessionRuntimeLevel::ROUTE_GROUP, $groupHandler);
                     }
                     try {
-                        $result = $matchingRouteGroup->invoke($request, $response) ?? null;
+                        $result = $matchingRouteGroup->invoke($request, $response);
+                    } catch (SessionRuntimeException $exception) {
+                        if ($groupHandler !== null) {
+                            SessionRuntime::discardSession(SessionRuntimeLevel::ROUTE_GROUP);
+                        }
+                        throw $exception;
                     } finally {
-                        if ($sessionHandler) {
-                            SessionRuntime::close();
-                            SessionRuntime::set($sessionLevel, null);
-                            SessionRuntime::start();
+                        if ($groupHandler !== null) {
+                            SessionRuntime::closeSession(SessionRuntimeLevel::ROUTE_GROUP);
                         }
                     }
                     HookManager::triggerHook(hookName: HookManager::AFTER_ROUTING, context: ['route' => $matchingRoute, 'result' => $result]);
@@ -136,6 +131,8 @@ class Router implements RouterInterface
                     };
                     HookManager::triggerHook(hookName: HookManager::AFTER_RESPONSE_MIDDLEWARE, context: ['response' => $response, 'middleware' => $this->responseMiddleware]);
                 }
+            } catch (SessionRuntimeException $exception) {
+                throw $exception;
             } catch (Throwable $exception) {
                 foreach ($this->exceptionHandlers as $className => $handler) {
                     if (!$className || ($exception instanceof $className)) {
@@ -156,9 +153,5 @@ class Router implements RouterInterface
             ;
         }
         return $result;
-    }
-    protected function useSessionHierarchy(): bool
-    {
-        return Config::SESSION_HANDLERS_HIERARCHY;
     }
 }

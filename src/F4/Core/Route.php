@@ -13,6 +13,7 @@ use ValueError;
 use Composer\Pcre\Preg;
 
 use F4\Config;
+use F4\Core\Exception\SessionRuntimeException;
 
 use F4\HookManager;
 use F4\Core\{
@@ -290,6 +291,8 @@ class Route implements RouteInterface
                 };
                 HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_RESPONSE_MIDDLEWARE, context: ['response' => $response, 'route' => $this, 'middleware' => $this->responseMiddleware]);
             }
+        } catch (SessionRuntimeException $exception) {
+            throw $exception;
         } catch (Throwable $exception) {
             foreach ($this->exceptionHandlers as $className => $handler) {
                 if (!$className || ($exception instanceof $className)) {

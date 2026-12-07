@@ -118,7 +118,7 @@ class Router implements RouterInterface
                         throw $exception;
                     } finally {
                         if ($groupHandler !== null) {
-                            SessionRuntime::closeSession(SessionRuntimeLevel::ROUTE_GROUP);
+                            SessionRuntime::releaseHandler(SessionRuntimeLevel::ROUTE_GROUP, close: true);
                         }
                     }
                     HookManager::triggerHook(hookName: HookManager::AFTER_ROUTING, context: ['route' => $matchingRoute, 'result' => $result]);

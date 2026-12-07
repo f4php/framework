@@ -295,9 +295,6 @@ class Core implements CoreApiInterface
     protected function restoreEnvironmentNormally(bool $skipOutputBuffering = false, bool $skipErrorHandling = false): void
     {
         // A hook can reopen the app session after routing has committed it.
-        if (SessionRuntime::isSessionActive(SessionRuntimeLevel::APP)) {
-            SessionRuntime::closeSession(SessionRuntimeLevel::APP);
-        }
         SessionRuntime::releaseHandler(SessionRuntimeLevel::APP);
         if (!$skipOutputBuffering) {
             $this->flushOutputBufferCapture();
@@ -423,13 +420,15 @@ class Core implements CoreApiInterface
      */
     public function getSessionHandler(): SessionHandlerInterface
     {
-        return SessionRuntime::current() ?? throw new LogicException(message: 'No session handler is registered');
+        $level = SessionRuntime::getCurrentLevel() ?? SessionRuntimeLevel::APP;
+        return SessionRuntime::getHandler($level) ?? throw new LogicException(message: 'No session handler is registered');
     }
     /**
      * Replaces the app-wide session handler. Must be called before a session is started.
      */
     public function setSessionHandler(SessionHandlerInterface $sessionHandler): static
     {
+        SessionRuntime::releaseHandler(SessionRuntimeLevel::APP, close: false);
         SessionRuntime::setHandler(SessionRuntimeLevel::APP, $sessionHandler);
         return $this;
     }

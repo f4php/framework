@@ -124,7 +124,7 @@ class RouteGroup implements RouteGroupInterface
                     throw $exception;
                 } finally {
                     if ($routeHandler !== null) {
-                        SessionRuntime::closeSession(SessionRuntimeLevel::ROUTE);
+                        SessionRuntime::releaseHandler(SessionRuntimeLevel::ROUTE, close: true);
                     }
                 }
                 HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP, context: ['routeGroup' => $this]);

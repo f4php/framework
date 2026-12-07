@@ -9,7 +9,6 @@ use Throwable;
 use F4\HookManager;
 use F4\SessionRuntime;
 use F4\SessionRuntimeLevel;
-use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\ExceptionHandlerTrait;
 use F4\Core\MiddlewareAwareTrait;
 use F4\Core\Route;
@@ -117,11 +116,6 @@ class RouteGroup implements RouteGroupInterface
                 }
                 try {
                     $result = $route->invoke($request, $response, $this->pathPrefix);
-                } catch (SessionRuntimeException $exception) {
-                    if ($routeHandler !== null) {
-                        SessionRuntime::discardSession(SessionRuntimeLevel::ROUTE);
-                    }
-                    throw $exception;
                 } finally {
                     if ($routeHandler !== null) {
                         SessionRuntime::releaseHandler(SessionRuntimeLevel::ROUTE, close: true);
@@ -136,8 +130,6 @@ class RouteGroup implements RouteGroupInterface
                     };
                     HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP_RESPONSE_MIDDLEWARE, context: ['response' => $response, 'routeGroup' => $this, 'middleware' => $this->responseMiddleware]);
                 }
-            } catch (SessionRuntimeException $exception) {
-                throw $exception;
             } catch (Throwable $exception) {
                 foreach ($this->exceptionHandlers as $className => $handler) {
                     if (!$className || ($exception instanceof $className)) {

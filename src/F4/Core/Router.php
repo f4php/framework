@@ -7,7 +7,6 @@ namespace F4\Core;
 use Throwable;
 
 use F4\Core\Exception\HttpException;
-use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\ExceptionHandlerTrait;
 use F4\Core\MiddlewareAwareTrait;
 use F4\Core\RequestInterface;
@@ -111,11 +110,6 @@ class Router implements RouterInterface
                     }
                     try {
                         $result = $matchingRouteGroup->invoke($request, $response);
-                    } catch (SessionRuntimeException $exception) {
-                        if ($groupHandler !== null) {
-                            SessionRuntime::discardSession(SessionRuntimeLevel::ROUTE_GROUP);
-                        }
-                        throw $exception;
                     } finally {
                         if ($groupHandler !== null) {
                             SessionRuntime::releaseHandler(SessionRuntimeLevel::ROUTE_GROUP, close: true);
@@ -131,8 +125,6 @@ class Router implements RouterInterface
                     };
                     HookManager::triggerHook(hookName: HookManager::AFTER_RESPONSE_MIDDLEWARE, context: ['response' => $response, 'middleware' => $this->responseMiddleware]);
                 }
-            } catch (SessionRuntimeException $exception) {
-                throw $exception;
             } catch (Throwable $exception) {
                 foreach ($this->exceptionHandlers as $className => $handler) {
                     if (!$className || ($exception instanceof $className)) {

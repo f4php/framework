@@ -28,7 +28,6 @@ use F4\Core\CanExtractLocaleFromExtensionTrait;
 
 use F4\Core\CoreApiInterface;
 use F4\Core\DebuggerInterface;
-use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\ExceptionRenderer;
 
 use F4\Core\LocalizerInterface;
@@ -262,9 +261,6 @@ class Core implements CoreApiInterface
     {
         try {
             $this->router->invokeMatchingRoutes(request: $this->request, response: $this->response);
-        } catch (SessionRuntimeException $exception) {
-            SessionRuntime::discardSession(SessionRuntimeLevel::APP);
-            throw $exception;
         } finally {
             SessionRuntime::closeSession(SessionRuntimeLevel::APP);
         }

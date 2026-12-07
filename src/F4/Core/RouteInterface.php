@@ -27,7 +27,8 @@ interface RouteInterface
     public function after(ResponseMiddleware|callable $responseMiddleware): static;
     public function addExceptionHandler(string $exceptionClassName, callable $exceptionHandler): static;
     public function on(string $exceptionClassName, callable $exceptionHandler): static;
-    public function getExceptionHandlers(?string $exceptionClass = null): array;
+    public function getExceptionHandler(string $exceptionClass): ?Closure;
+    public function getExceptionHandlers(): array;
     public static function get(string $pathDefinition, callable $handler): static;
     public static function head(string $pathDefinition, callable $handler): static;
     public static function post(string $pathDefinition, callable $handler): static;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace F4\Core;
 
+use Closure;
 use InvalidArgumentException;
 use Throwable;
 
@@ -23,12 +24,21 @@ trait ExceptionHandlerTrait
         $this->exceptionHandlers[$exceptionClassName] = $exceptionHandler(...);
         return $this;
     }
-    public function getExceptionHandlers(?string $exceptionClass = null): array
+    /**
+     * The handler registered for exactly this exception class, or null.
+     */
+    public function getExceptionHandler(string $exceptionClass): ?Closure
     {
-        return match (null !== $exceptionClass) {
-            true => $this->exceptionHandlers[$exceptionClass] ?? [],
-            default => $this->exceptionHandlers,
-        };
+        return $this->exceptionHandlers[$exceptionClass] ?? null;
+    }
+    /**
+     * Every handler, keyed by the exception class it was registered for, in registration order.
+     *
+     * @return array<class-string<Throwable>, Closure>
+     */
+    public function getExceptionHandlers(): array
+    {
+        return $this->exceptionHandlers;
     }
     public function on(string $exceptionClassName, callable $exceptionHandler): static
     {

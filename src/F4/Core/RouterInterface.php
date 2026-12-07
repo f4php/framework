@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace F4\Core;
 
+use Closure;
 use F4\Core\RequestInterface;
 use F4\Core\ResponseInterface;
 use F4\Core\Route;
@@ -22,6 +23,7 @@ interface RouterInterface
     public function after(ResponseMiddleware|callable $responseMiddleware): static;
     public function addExceptionHandler(string $exceptionClassName, callable $exceptionHandler): static;
     public function on(string $exceptionClassName, callable $exceptionHandler): static;
-    public function getExceptionHandlers(?string $exceptionClass = null): array;
+    public function getExceptionHandler(string $exceptionClass): ?Closure;
+    public function getExceptionHandlers(): array;
 
 }

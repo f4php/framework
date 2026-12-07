@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace F4\Core;
 
+use Closure;
 use F4\Core\RequestInterface;
 use F4\Core\RequestMiddleware;
 use F4\Core\ResponseInterface;
@@ -18,7 +19,8 @@ interface RouteGroupInterface
     public function after(ResponseMiddleware|callable $requestMiddleware): static;
     public function addExceptionHandler(string $exceptionClassName, callable $exceptionHandler): static;
     public function on(string $exceptionClassName, callable $exceptionHandler): static;
-    public function getExceptionHandlers(?string $exceptionClass = null): array;
+    public function getExceptionHandler(string $exceptionClass): ?Closure;
+    public function getExceptionHandlers(): array;
     public function hasMatchingRoute(RequestInterface $request, ResponseInterface $response): bool;
     public function getMatchingRoute(RequestInterface $request, ResponseInterface $response): ?Route;
     public function invoke(RequestInterface &$request, ResponseInterface &$response): mixed;

@@ -22,6 +22,7 @@ use F4\Core\{
     RequestInterface,
     ResponseInterface,
     RouteInterface,
+    SessionHandlerAwareTrait,
     Validator,
 };
 
@@ -41,6 +42,7 @@ class Route implements RouteInterface
     use CanExtractFormatFromExtensionTrait;
     use ExceptionHandlerTrait;
     use MiddlewareAwareTrait;
+    use SessionHandlerAwareTrait;
     use StateAwareTrait;
 
     protected Closure $handler;

@@ -10,7 +10,7 @@ use F4\Core\RequestInterface;
 use F4\Core\ResponseInterface;
 use F4\Core\Route;
 use F4\Core\RouterInterface;
-use F4\Core\SessionManagerInterface;
+use F4\Core\SessionHandlerInterface;
 
 class CoreApiProxy implements CoreApiInterface
 {
@@ -77,9 +77,9 @@ class CoreApiProxy implements CoreApiInterface
     {
         return $this->core->getRouter();
     }
-    public function getSessionManager(): SessionManagerInterface
+    public function getSessionHandler(): SessionHandlerInterface
     {
-        return $this->core->getSessionManager();
+        return $this->core->getSessionHandler();
     }
     public function getTemplate(?string $format = null): string
     {
@@ -133,9 +133,9 @@ class CoreApiProxy implements CoreApiInterface
         $this->core->setRouter(router: $router);
         return $this;
     }
-    public function setSessionManager(SessionManagerInterface $sessionManager): static
+    public function setSessionHandler(SessionHandlerInterface $sessionHandler): static
     {
-        $this->core->setSessionManager(sessionManager: $sessionManager);
+        $this->core->setSessionHandler(sessionHandler: $sessionHandler);
         return $this;
     }
     public function setTemplate(string $template, ?string $format = null): static

@@ -148,6 +148,51 @@ Such an intervention may be required hoewever if, for example, exotic third-part
 
 Once again, normal operation does not require any developer intervention in the bootstrap process.
 
+### Sessions
+
+F4 starts an app-wide session from the `SESSION_*` constants of the configuration file. A route group or a route may use a session of its own: a different store, cookie name or cookie parameters, or no session at all.
+
+```php
+use F4\Core\NullSessionHandler;
+use F4\Core\Route;
+use F4\Core\RouteGroup;
+use F4\Core\SessionHandler;
+
+$f4->addRouteGroup(
+    RouteGroup::withRoutes(
+        Route::get('/status', fn() => 'ok')->setSessionHandler(null), // sessionless
+        Route::get('/profile', fn() => $f4->getSessionHandler()->get('user')),
+    )
+    ->setPathPrefix('/api')
+    ->setSessionHandler(new SessionHandler(storage: new RedisSessionHandler(), name: 'API_SID'))
+);
+```
+
+`setSessionHandler()` accepts:
+
+- an instance of `F4\Core\SessionHandler`, or any class implementing `F4\Core\SessionHandlerInterface`;
+- any plain PHP `\SessionHandlerInterface`, such as a third-party store, which is wrapped in `SessionHandler` with the default cookie settings;
+- a class name of either of the above, instantiated without arguments;
+- `null`, which makes the scope sessionless. `NullSessionHandler::class` does the same.
+
+`SessionHandler` takes an optional `storage:` save handler, a cookie `name:`, cookie `parameters:` (`lifetime`, `path`, `domain`, `secure`, `httponly`, `samesite`) and `session_start()` `options:`. Anything left out comes from the configuration file. Without `storage:` it uses PHP's native store (`files`, `redis` and so on). To build your own store, either pass it as `storage:` or extend `F4\Core\SessionHandler`. Do not extend PHP's `\SessionHandler`.
+
+To replace the app-wide session, call `$f4->setSessionHandler(...)` before the session is started. `$f4->getSessionHandler()` always returns the handler of the session that is live at that point.
+
+PHP has only one session at a time, so F4 switches sessions as a request moves through the routing. The process-wide `F4\SessionRuntime` holds one handler per `F4\SessionRuntimeLevel`: `APP`, `ROUTE_GROUP` and `ROUTE`. The most specific level that holds a handler owns the live session. When a route group or route finishes, its session is closed and the session below it is reopened. Router-level middleware and exception handlers always run under the app-wide session.
+
+`SESSION_HANDLERS_HIERARCHY` sets how a route group's handler and a route's handler combine:
+
+- `false` (the default) favors performance. The most specific handler applies to the whole group, including the group's middleware, and the group's own handler is skipped. A request switches sessions at most once.
+- `true` favors consistency. The group's handler applies to the group's middleware and exception handlers, and the route's handler applies to the route.
+
+Notes:
+
+- Give each session its own cookie `name`. Two sessions with the same name read the same session id.
+- On a request that switches sessions, PHP sends `Set-Cookie` again for each session involved. The ids are unchanged.
+- Never call `session_set_save_handler()` directly. F4 registers handlers itself, and relies on PHP's native store being the one configured in `php.ini`.
+- When `SESSION_ENABLED` is `false`, the app-wide session is a `NullSessionHandler`. Reading it returns nothing and writing to it stores nothing.
+
 ## Tests and static analysis
 
 F4 framework package contains unit tests and supports static code analysis with phpstan, using the following commands:

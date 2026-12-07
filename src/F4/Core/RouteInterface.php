@@ -8,6 +8,8 @@ use Closure;
 use F4\Config;
 use F4\Core\RequestInterface;
 use F4\Core\ResponseInterface;
+use F4\Core\SessionHandlerInterface;
+use SessionHandlerInterface as PhpSessionHandlerInterface;
 
 interface RouteInterface
 {
@@ -29,6 +31,8 @@ interface RouteInterface
     public function on(string $exceptionClassName, callable $exceptionHandler): static;
     public function getExceptionHandler(string $exceptionClass): ?Closure;
     public function getExceptionHandlers(): array;
+    public function setSessionHandler(PhpSessionHandlerInterface|string|null $sessionHandler): static;
+    public function getSessionHandler(): ?SessionHandlerInterface;
     public static function get(string $pathDefinition, callable $handler): static;
     public static function head(string $pathDefinition, callable $handler): static;
     public static function post(string $pathDefinition, callable $handler): static;

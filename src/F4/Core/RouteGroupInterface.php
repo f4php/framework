@@ -10,6 +10,8 @@ use F4\Core\RequestMiddleware;
 use F4\Core\ResponseInterface;
 use F4\Core\ResponseMiddleware;
 use F4\Core\Route;
+use F4\Core\SessionHandlerInterface;
+use SessionHandlerInterface as PhpSessionHandlerInterface;
 
 interface RouteGroupInterface
 {
@@ -21,6 +23,8 @@ interface RouteGroupInterface
     public function on(string $exceptionClassName, callable $exceptionHandler): static;
     public function getExceptionHandler(string $exceptionClass): ?Closure;
     public function getExceptionHandlers(): array;
+    public function setSessionHandler(PhpSessionHandlerInterface|string|null $sessionHandler): static;
+    public function getSessionHandler(): ?SessionHandlerInterface;
     public function hasMatchingRoute(RequestInterface $request, ResponseInterface $response): bool;
     public function getMatchingRoute(RequestInterface $request, ResponseInterface $response): ?Route;
     public function invoke(RequestInterface &$request, ResponseInterface &$response): mixed;

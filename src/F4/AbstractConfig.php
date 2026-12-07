@@ -13,7 +13,7 @@ use F4\Core\CoreApiProxy;
 use F4\Core\Debugger;
 use F4\Core\Localizer;
 use F4\Core\Router;
-use F4\Core\SessionManager;
+use F4\Core\SessionHandler;
 
 abstract class AbstractConfig
 {
@@ -96,8 +96,9 @@ abstract class AbstractConfig
         ],
     ];
 
-    public const string SESSION_MANAGER_CLASS = SessionManager::class;
+    public const string SESSION_HANDLER_CLASS = SessionHandler::class;
     public const bool SESSION_ENABLED = true;
+    public const bool SESSION_HANDLERS_HIERARCHY = false; // by default, choose performance over consistency
     public const string SESSION_COOKIE_NAME = 'F4_SESSION_ID';
     public const ?string SESSION_DOMAIN = null;
     public const bool SESSION_HTTP_ONLY = true;

@@ -14,11 +14,14 @@ namespace F4;
 use Closure;
 use ErrorException;
 use InvalidArgumentException;
+use LogicException;
 use Throwable;
 
 use F4\Config;
 use F4\ModuleInterface;
 use F4\HookManager;
+use F4\SessionRuntime;
+use F4\SessionRuntimeLevel;
 
 use F4\Core\CanExtractFormatFromExtensionTrait;
 use F4\Core\CanExtractLocaleFromExtensionTrait;
@@ -30,7 +33,8 @@ use F4\Core\ExceptionRenderer;
 use F4\Core\LocalizerInterface;
 use F4\Core\RequestInterface;
 use F4\Core\ResponseInterface;
-use F4\Core\SessionManagerInterface;
+use F4\Core\NullSessionHandler;
+use F4\Core\SessionHandlerInterface;
 
 use F4\Core\ResponseEmitter\ResponseEmitterInterface;
 
@@ -57,6 +61,7 @@ use function php_sapi_name;
 use function restore_error_handler;
 use function restore_exception_handler;
 use function set_error_handler;
+use function session_status;
 use function set_exception_handler;
 
 class Core implements CoreApiInterface
@@ -71,14 +76,13 @@ class Core implements CoreApiInterface
     protected LocalizerInterface $localizer;
     protected RequestInterface $request;
     protected ResponseInterface $response;
-    protected SessionManagerInterface $sessionManager;
 
     public function __construct(
         string $coreApiProxyClassName = Config::CORE_API_PROXY_CLASS,
         string $routerClassName = Config::CORE_ROUTER_CLASS,
         string $localizerClassName = Config::CORE_LOCALIZER_CLASS,
         string $debuggerClassName = Config::CORE_DEBUGGER_CLASS,
-        string $sessionManagerClassName = Config::SESSION_MANAGER_CLASS,
+        string $sessionHandlerClassName = Config::SESSION_HANDLER_CLASS,
     )
     {
         if (Config::DEBUG_MODE) {
@@ -92,8 +96,10 @@ class Core implements CoreApiInterface
         $this->setRouter(router: $router);
         $localizer = new $localizerClassName();
         $this->setLocalizer(localizer: $localizer);
-        $sessionManager = new $sessionManagerClassName();
-        $this->setSessionManager(sessionManager: $sessionManager);
+        SessionRuntime::set(SessionRuntimeLevel::APP, match (Config::SESSION_ENABLED) {
+            true => new $sessionHandlerClassName(),
+            default => new NullSessionHandler(),
+        });
         HookManager::triggerHook(hookName: HookManager::AFTER_CORE_CONSTRUCT, context: []);
     }
     public function setUpRequestResponse(?callable $customHandler = null): static
@@ -207,19 +213,9 @@ class Core implements CoreApiInterface
         if (!empty(Config::TIMEZONE)) {
             $this->setTimezone(timezone: Config::TIMEZONE);
         }
-        if (Config::SESSION_ENABLED) {
-            $this->sessionManager->setName(Config::SESSION_COOKIE_NAME);
-            $this->sessionManager->setParameters([
-                'lifetime' => Config::SESSION_LIFETIME,
-                'path' => Config::SESSION_PATH,
-                'domain' => Config::SESSION_DOMAIN,
-                'secure' => Config::SESSION_SECURE_ONLY,
-                'httponly' => Config::SESSION_HTTP_ONLY,
-                'samesite' => Config::SESSION_SAME_SITE
-            ]);
-            if(!$this->sessionManager->start()) {
-                throw new ErrorException('Failed to initialize session');
-            }
+        // The app-wide session handler (a NullSessionHandler when sessions are disabled) sits at the APP level
+        if (!SessionRuntime::start()) {
+            throw new ErrorException('Failed to initialize session');
         }
     }
     protected function setupLocalizerNormally(): static
@@ -269,9 +265,7 @@ class Core implements CoreApiInterface
     {
         $this->router->invokeMatchingRoutes(request: $this->request, response: $this->response);
         // Commit session changes as early as possible to release locks and improve concurrency
-        if (Config::SESSION_ENABLED) {
-            $this->sessionManager->commit();
-        }
+        SessionRuntime::close();
     }
     protected function emitResponseNormally(): void
     {
@@ -305,6 +299,7 @@ class Core implements CoreApiInterface
             restore_error_handler();
             restore_exception_handler();
         }
+        SessionRuntime::set(SessionRuntimeLevel::APP, null);
     }
     protected function enableOutputBufferCapture(): void
     {
@@ -417,13 +412,22 @@ class Core implements CoreApiInterface
     {
         return $this->router;
     }
-    public function getSessionManager(): SessionManagerInterface
+    /**
+     * The session handler that owns the live session: the most specific one in SessionRuntime.
+     */
+    public function getSessionHandler(): SessionHandlerInterface
     {
-        return $this->sessionManager;
+        return SessionRuntime::current() ?? throw new LogicException(message: 'No session handler is registered');
     }
-    public function setSessionManager(SessionManagerInterface $sessionManager): static
+    /**
+     * Replaces the app-wide session handler. Must be called before a session is started.
+     */
+    public function setSessionHandler(SessionHandlerInterface $sessionHandler): static
     {
-        $this->sessionManager = $sessionManager;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            throw new LogicException(message: 'The app-wide session handler cannot be replaced while a session is active');
+        }
+        SessionRuntime::set(SessionRuntimeLevel::APP, $sessionHandler);
         return $this;
     }
     public function getLocalizer(): LocalizerInterface

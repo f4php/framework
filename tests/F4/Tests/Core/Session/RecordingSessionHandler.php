@@ -14,7 +14,7 @@ class RecordingSessionHandler extends NullSessionHandler
 {
     public function __construct(public string $label, public \ArrayObject $log) {}
 
-    public function start(array $options = []): bool
+    public function start(): bool
     {
         $this->log[] = "{$this->label}.start";
         return true;

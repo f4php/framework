@@ -5,13 +5,10 @@ declare(strict_types=1);
 namespace F4\Tests;
 use PHPUnit\Framework\TestCase;
 
-use F4\Tests\Core\MockCore;
-
 final class CoreTest extends TestCase
 {
 
     public function testIncomplete(): void {
-        $mockCore = new MockCore();
         $this->markTestIncomplete(
             'This test has not been implemented yet.',
         );

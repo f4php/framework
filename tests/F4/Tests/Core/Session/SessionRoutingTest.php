@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace F4\Tests\Core\Session;
 
 use ArrayObject;
+use Throwable;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
 use F4\SessionRuntime;
 use F4\SessionRuntimeLevel;
+use F4\Core\Exception\SessionRuntimeException;
 use F4\Core\NullSessionHandler;
 use F4\Core\Route;
 use F4\Core\RouteGroup;
@@ -27,19 +32,23 @@ use F4\Tests\TestException;
  */
 final class SessionRoutingTest extends TestCase
 {
+    use ResetsSessionRuntime;
+
     protected ArrayObject $log;
     protected RecordingSessionHandler $app;
 
     protected function setUp(): void
     {
-        SessionRuntime::reset();
+        $this->resetSessionRuntime();
         $this->log = new ArrayObject();
         $this->app = new RecordingSessionHandler('app', $this->log);
-        SessionRuntime::set(SessionRuntimeLevel::APP, $this->app);
+        SessionRuntime::setHandler(SessionRuntimeLevel::APP, $this->app);
+        SessionRuntime::startSession(SessionRuntimeLevel::APP);
+        $this->log->exchangeArray([]);
     }
     protected function tearDown(): void
     {
-        SessionRuntime::reset();
+        $this->resetSessionRuntime();
     }
     protected function invoke(Router $router): mixed
     {
@@ -49,35 +58,48 @@ final class SessionRoutingTest extends TestCase
     }
     protected function assertBackToApp(): void
     {
-        $this->assertSame($this->app, SessionRuntime::current());
-        $this->assertNull(SessionRuntime::get(SessionRuntimeLevel::ROUTE_GROUP));
-        $this->assertNull(SessionRuntime::get(SessionRuntimeLevel::ROUTE));
+        $this->assertSame($this->app, self::getCurrentSessionHandler());
+        $this->assertNull(SessionRuntime::getHandler(SessionRuntimeLevel::ROUTE_GROUP));
+        $this->assertNull(SessionRuntime::getHandler(SessionRuntimeLevel::ROUTE));
     }
 
     public function testNoHandlersLeaveTheAppSessionAlone(): void
     {
         $router = new Router();
-        $router->addRoute('GET /test', fn() => SessionRuntime::current());
+        $router->addRoute('GET /test', fn() => self::getCurrentSessionHandler());
         $this->assertSame($this->app, $this->invoke($router));
         $this->assertSame([], $this->log->getArrayCopy());
     }
-    public function testRouteHandlerOnly(): void
+    public function testRouteHandlerOnlyOpensARouteSession(): void
     {
         $route = new RecordingSessionHandler('route', $this->log);
         $router = new Router();
-        $router->addRoute(Route::get('/test', fn() => [SessionRuntime::current(), SessionRuntime::get(SessionRuntimeLevel::ROUTE_GROUP)])->setSessionHandler($route));
-        [$current, $groupLevel] = $this->invoke($router);
-        $this->assertSame($route, $current);
-        $this->assertNull($groupLevel);
+        $router->addRoute(Route::get('/test', fn() => [
+            self::getCurrentSessionHandler(),
+            SessionRuntime::getHandler(SessionRuntimeLevel::ROUTE_GROUP),
+            SessionRuntime::getHandler(SessionRuntimeLevel::ROUTE),
+        ])->setSessionHandler($route));
+        $this->assertSame([$route, null, $route], $this->invoke($router));
         $this->assertSame(['app.commit', 'route.start', 'route.commit', 'app.start'], $this->log->getArrayCopy());
         $this->assertBackToApp();
     }
-    public function testGroupHandlerOnly(): void
+    public static function hierarchyModes(): array
     {
+        return ['flat' => [false], 'hierarchical' => [true]];
+    }
+
+    #[DataProvider('hierarchyModes')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testRouteWithoutAnOverrideInheritsTheGroupSession(bool $hierarchy): void
+    {
+        define('F4_TEST_SESSION_HANDLERS_HIERARCHY', $hierarchy);
         $group = new RecordingSessionHandler('group', $this->log);
         $router = new Router();
-        $router->addRouteGroup(RouteGroup::withRoutes(Route::get('/test', fn() => SessionRuntime::current()))->setSessionHandler($group));
-        $this->assertSame($group, $this->invoke($router));
+        $router->addRouteGroup(RouteGroup::withRoutes(
+            Route::get('/test', fn() => [SessionRuntime::getHandler(SessionRuntimeLevel::ROUTE_GROUP), self::getCurrentSessionHandler()])
+        )->setSessionHandler($group));
+        $this->assertSame([$group, $group], $this->invoke($router));
         $this->assertSame(['app.commit', 'group.start', 'group.commit', 'app.start'], $this->log->getArrayCopy());
         $this->assertBackToApp();
     }
@@ -88,32 +110,35 @@ final class SessionRoutingTest extends TestCase
         $seenByGroupMiddleware = null;
         $router = new Router();
         $router->addRouteGroup(
-            RouteGroup::withRoutes(Route::get('/test', fn() => SessionRuntime::current())->setSessionHandler($route))
+            RouteGroup::withRoutes(Route::get('/test', fn() => self::getCurrentSessionHandler())->setSessionHandler($route))
                 ->setSessionHandler($group)
                 ->before(function (RequestInterface $request, ResponseInterface $response) use (&$seenByGroupMiddleware): void {
-                    $seenByGroupMiddleware = SessionRuntime::current();
+                    $seenByGroupMiddleware = self::getCurrentSessionHandler();
                 })
         );
         $this->assertSame($route, $this->invoke($router));
-        $this->assertSame($route, $seenByGroupMiddleware, 'group middleware runs under the most specific session');
+        $this->assertSame($this->app, $seenByGroupMiddleware, 'group middleware inherits the app session');
         $this->assertSame(['app.commit', 'route.start', 'route.commit', 'app.start'], $this->log->getArrayCopy(), 'the group handler is never started');
         $this->assertBackToApp();
     }
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testHierarchyAppliesEachLevelInTurn(): void
     {
+        define('F4_TEST_SESSION_HANDLERS_HIERARCHY', true);
         $group = new RecordingSessionHandler('group', $this->log);
         $route = new RecordingSessionHandler('route', $this->log);
         $seenByGroupMiddleware = null;
         $seenAfterRoute = null;
-        $router = new HierarchicalRouter();
+        $router = new Router();
         $router->addRouteGroup(
-            HierarchicalRouteGroup::withRoutes(Route::get('/test', fn() => SessionRuntime::current())->setSessionHandler($route))
+            RouteGroup::withRoutes(Route::get('/test', fn() => self::getCurrentSessionHandler())->setSessionHandler($route))
                 ->setSessionHandler($group)
                 ->before(function (RequestInterface $request, ResponseInterface $response) use (&$seenByGroupMiddleware): void {
-                    $seenByGroupMiddleware = SessionRuntime::current();
+                    $seenByGroupMiddleware = self::getCurrentSessionHandler();
                 })
                 ->after(function (ResponseInterface $response, RequestInterface $request) use (&$seenAfterRoute): void {
-                    $seenAfterRoute = SessionRuntime::current();
+                    $seenAfterRoute = self::getCurrentSessionHandler();
                 })
         );
         $this->assertSame($route, $this->invoke($router));
@@ -134,24 +159,27 @@ final class SessionRoutingTest extends TestCase
         $router = new Router();
         $router->addRoute(Route::get('/test', fn() => throw new TestException())->setSessionHandler($route));
         $router->on(TestException::class, function () use (&$seenByExceptionHandler): string {
-            $seenByExceptionHandler = SessionRuntime::current();
+            $seenByExceptionHandler = self::getCurrentSessionHandler();
             return 'handled';
         });
         $this->assertSame('handled', $this->invoke($router));
         $this->assertSame($this->app, $seenByExceptionHandler);
         $this->assertBackToApp();
     }
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testHierarchyGroupExceptionHandlerRunsUnderTheGroupSession(): void
     {
+        define('F4_TEST_SESSION_HANDLERS_HIERARCHY', true);
         $group = new RecordingSessionHandler('group', $this->log);
         $route = new RecordingSessionHandler('route', $this->log);
         $seenByExceptionHandler = null;
-        $router = new HierarchicalRouter();
+        $router = new Router();
         $router->addRouteGroup(
-            HierarchicalRouteGroup::withRoutes(Route::get('/test', fn() => throw new TestException())->setSessionHandler($route))
+            RouteGroup::withRoutes(Route::get('/test', fn() => throw new TestException())->setSessionHandler($route))
                 ->setSessionHandler($group)
                 ->on(TestException::class, function () use (&$seenByExceptionHandler): string {
-                    $seenByExceptionHandler = SessionRuntime::current();
+                    $seenByExceptionHandler = self::getCurrentSessionHandler();
                     return 'handled';
                 })
         );
@@ -159,10 +187,107 @@ final class SessionRoutingTest extends TestCase
         $this->assertSame($group, $seenByExceptionHandler);
         $this->assertBackToApp();
     }
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testRouteExceptionHandlerRunsInsideTheRouteSession(): void
+    {
+        define('F4_TEST_SESSION_HANDLERS_HIERARCHY', true);
+        $group = new RecordingSessionHandler('group', $this->log);
+        $route = new RecordingSessionHandler('route', $this->log);
+        $seen = [];
+        $router = new Router();
+        $router->addRouteGroup(
+            RouteGroup::withRoutes(
+                Route::get('/test', fn() => throw new TestException())
+                    ->setSessionHandler($route)
+                    ->before(function () use (&$seen): void {
+                        $seen['route.before'] = self::getCurrentSessionHandler();
+                    })
+                    ->on(TestException::class, function () use (&$seen): string {
+                        $seen['route.on'] = self::getCurrentSessionHandler();
+                        return 'handled';
+                    })
+            )
+                ->setSessionHandler($group)
+                ->after(function () use (&$seen): void {
+                    $seen['group.after'] = self::getCurrentSessionHandler();
+                })
+        );
+        $this->assertSame('handled', $this->invoke($router));
+        $this->assertSame(['route.before' => $route, 'route.on' => $route, 'group.after' => $group], $seen);
+        $this->assertBackToApp();
+    }
+    public static function failures(): array
+    {
+        return [
+            'start returns false' => ['false', null],
+            'start throws' => ['throw', null],
+            'commit returns false' => [null, 'false'],
+            'commit throws' => [null, 'throw'],
+        ];
+    }
+    #[DataProvider('failures')]
+    public function testAFailedSwitchIsHandledByTheRouterUnderTheAppSession(?string $failStart, ?string $failCommit): void
+    {
+        $route = new FailingSessionHandler('route', $this->log, failStart: $failStart, failCommit: $failCommit);
+        $routeRan = false;
+        $seen = null;
+        $router = new Router();
+        $router->addRoute(Route::get('/test', function () use (&$routeRan): string {
+            $routeRan = true;
+            return 'ran';
+        })->setSessionHandler($route));
+        $router->on(SessionRuntimeException::class, function (SessionRuntimeException $exception) use (&$seen): string {
+            $seen = [$exception->getMessage(), self::getCurrentSessionHandler()];
+            return 'handled';
+        });
+        $this->assertSame('handled', $this->invoke($router));
+        $this->assertSame([$failStart === null ? 'Failed to save the session' : 'Failed to start the session', $this->app], $seen);
+        $this->assertSame($failStart === null, $routeRan, 'the route runs only if its session started');
+        $this->assertSame([
+            'app.commit', 'route.start',
+            ...($failStart === null ? ['route.commit'] : []),
+            'app.start',
+        ], $this->log->getArrayCopy());
+        $this->assertBackToApp();
+    }
+    #[DataProvider('failures')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testAFailedHierarchicalSwitchIsHandledByTheGroupUnderTheGroupSession(?string $failStart, ?string $failCommit): void
+    {
+        define('F4_TEST_SESSION_HANDLERS_HIERARCHY', true);
+        $group = new RecordingSessionHandler('group', $this->log);
+        $route = new FailingSessionHandler('route', $this->log, failStart: $failStart, failCommit: $failCommit);
+        $seenByGroup = null;
+        $routerHandled = false;
+        $router = new Router();
+        $router->on(Throwable::class, function () use (&$routerHandled): string {
+            $routerHandled = true;
+            return 'handled by the router';
+        });
+        $router->addRouteGroup(
+            RouteGroup::withRoutes(Route::get('/test', fn() => 'ran')->setSessionHandler($route))
+                ->setSessionHandler($group)
+                ->on(SessionRuntimeException::class, function () use (&$seenByGroup): string {
+                    $seenByGroup = self::getCurrentSessionHandler();
+                    return 'handled by the group';
+                })
+        );
+        $this->assertSame('handled by the group', $this->invoke($router));
+        $this->assertSame($group, $seenByGroup);
+        $this->assertFalse($routerHandled);
+        $this->assertSame([
+            'app.commit', 'group.start', 'group.commit', 'route.start',
+            ...($failStart === null ? ['route.commit'] : []),
+            'group.start', 'group.commit', 'app.start',
+        ], $this->log->getArrayCopy());
+        $this->assertBackToApp();
+    }
     public function testSessionlessRoute(): void
     {
         $router = new Router();
-        $router->addRoute(Route::get('/test', fn() => [SessionRuntime::current(), SessionRuntime::current()->get('anything')])->setSessionHandler(null));
+        $router->addRoute(Route::get('/test', fn() => [self::getCurrentSessionHandler(), self::getCurrentSessionHandler()->get('anything')])->setSessionHandler(null));
         [$current, $value] = $this->invoke($router);
         $this->assertInstanceOf(NullSessionHandler::class, $current);
         $this->assertNull($value);

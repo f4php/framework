@@ -6,6 +6,8 @@ namespace F4\Tests\Core;
 
 use ErrorException;
 use PHPUnit\Framework\TestCase;
+use F4\SessionRuntime;
+use F4\SessionRuntimeLevel;
 
 use function error_reporting;
 use function file_get_contents;
@@ -28,6 +30,7 @@ final class ErrorHandlerTest extends TestCase
     {
         restore_error_handler();
         error_reporting($this->errorReporting);
+        SessionRuntime::releaseHandler(SessionRuntimeLevel::APP);
     }
     public function testReportedErrorBecomesErrorException(): void
     {

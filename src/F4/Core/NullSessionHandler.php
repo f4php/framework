@@ -14,7 +14,7 @@ class NullSessionHandler implements SessionHandlerInterface
 {
     // Session control
 
-    public function start(array $options = []): bool
+    public function start(): bool
     {
         $_SESSION = [];
         return true;

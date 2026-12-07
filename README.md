@@ -175,21 +175,24 @@ $f4->addRouteGroup(
 - a class name of either of the above, instantiated without arguments;
 - `null`, which makes the scope sessionless. `NullSessionHandler::class` does the same.
 
-`SessionHandler` takes an optional `storage:` save handler, a cookie `name:`, cookie `parameters:` (`lifetime`, `path`, `domain`, `secure`, `httponly`, `samesite`) and `session_start()` `options:`. Anything left out comes from the configuration file. Without `storage:` it uses PHP's native store (`files`, `redis` and so on). To build your own store, either pass it as `storage:` or extend `F4\Core\SessionHandler`. Do not extend PHP's `\SessionHandler`.
+`SessionHandler` takes an optional `storage:` save handler, a cookie `name:`, and cookie `parameters:` (`lifetime`, `path`, `domain`, `secure`, `httponly`, `samesite`). Anything left out comes from the configuration file. Other session settings, such as `gc_maxlifetime` or `use_strict_mode`, come from `php.ini` and apply to every session. Without `storage:` it uses PHP's native store (`files`, `redis` and so on). To build your own store, either pass it as `storage:` or extend `F4\Core\SessionHandler`. Do not extend PHP's `\SessionHandler`.
 
 To replace the app-wide session, call `$f4->setSessionHandler(...)` before the session is started. `$f4->getSessionHandler()` always returns the handler of the session that is live at that point.
 
-PHP has only one session at a time, so F4 switches sessions as a request moves through the routing. The process-wide `F4\SessionRuntime` holds one handler per `F4\SessionRuntimeLevel`: `APP`, `ROUTE_GROUP` and `ROUTE`. The most specific level that holds a handler owns the live session. When a route group or route finishes, its session is closed and the session below it is reopened. Router-level middleware and exception handlers always run under the app-wide session.
+PHP has one live session at a time. `F4\SessionRuntime` manages switching between the app, route group and route sessions. The router and route group select which handler to use. The runtime saves the previous session, clears its data from memory, and opens the selected session. On exit, the runtime closes the selected session and reopens the previous one. Router-level middleware uses the app session.
 
 `SESSION_HANDLERS_HIERARCHY` sets how a route group's handler and a route's handler combine:
 
-- `false` (the default) favors performance. The most specific handler applies to the whole group, including the group's middleware, and the group's own handler is skipped. A request switches sessions at most once.
-- `true` favors consistency. The group's handler applies to the group's middleware and exception handlers, and the route's handler applies to the route.
+- `false` (the default) opens at most one session in addition to the app session. When a route specifies a handler, its session wraps the route and the group's middleware uses the app session. A route without an override inherits the group session.
+- `true` opens the group and route sessions wherever both handlers are configured. The group session wraps the group, and the route session wraps the route. A route without an override inherits the group session.
 
 Notes:
 
 - Give each session its own cookie `name`. Two sessions with the same name read the same session id.
 - On a request that switches sessions, PHP sends `Set-Cookie` again for each session involved. The ids are unchanged.
+- Get the session handler with `$f4->getSessionHandler()` where you use it, and never keep it across scopes, for example in a module property. A kept reference to the app-wide handler, used inside a route with its own session, cannot be detected in general: an F4 `SessionHandler` refuses to start while another session is live, but a custom handler may silently read or write the route's session.
+- A session scope includes its `before()`, `after()` and `on()` callbacks. An unhandled route error reaches the enclosing scope after its session has been restored.
+- If a session fails to start, save or reopen when F4 switches sessions, a `F4\Core\Exception\SessionRuntimeException` is thrown. The failure affects only its own scope: the failed session's unsaved changes are dropped, the session below is restored, and the exception reaches the enclosing `on()` handlers like any other error. A route whose session fails to start does not run. Failures in `regenerate()` or `reset()` throw a `RuntimeException` and leave the session open.
 - Never call `session_set_save_handler()` directly. F4 registers handlers itself, and relies on PHP's native store being the one configured in `php.ini`.
 - When `SESSION_ENABLED` is `false`, the app-wide session is a `NullSessionHandler`. Reading it returns nothing and writing to it stores nothing.
 

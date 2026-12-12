@@ -25,6 +25,12 @@ class IniSourcesConfig extends AbstractConfig
     #[FromIniFile(name: 'RELEASE')]
     public const string RELEASE = '';
 
+    #[FromIniFile(name: 'DB_PORT')]
+    public const string DB_PORT = '';
+
+    #[FromIniFile(name: 'VERSION')]
+    public const string VERSION = '';
+
     #[FromIniFile(name: 'ABSENT_KEY')]
     public const ?string ABSENT_KEY = 'unused';
 }

@@ -40,7 +40,6 @@
         "phug/phug": "2.0.1",
         "phug/component": "1.2.1",
         "php": "^8.4.28",
-        "cekurte/environment": "^0.3.0",
         "ralouphie/getallheaders": "^3.0",
         "nyholm/psr7": "^1.8",
         "nette/php-generator": "^4.1",

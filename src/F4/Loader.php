@@ -107,12 +107,12 @@ class Loader
             foreach ($reflectionClassConstants as $reflectionClassConstant) {
                 if ($reflectionClassConstant->getModifiers() === ReflectionClassConstant::IS_PUBLIC) {
                     $configConstantName = $reflectionClassConstant->getName();
-                    $cofigConstantType = null;
+                    $configConstantType = null;
                     $configConstant = new Constant($configConstantName);
                     $configConstant->setPublic();
                     if ($reflectionClassConstant->hasType()) {
-                        match (($cofigConstantType = $reflectionClassConstant->getType()) instanceof ReflectionNamedType) {
-                            true => $configConstant->setType(($cofigConstantType->allowsNull() ? '?' : '') . $cofigConstantType->getName()),
+                        match (($configConstantType = $reflectionClassConstant->getType()) instanceof ReflectionNamedType) {
+                            true => $configConstant->setType(($configConstantType->allowsNull() ? '?' : '') . $configConstantType->getName()),
                             default => throw new ErrorException("Class constant {$configConstantName} uses an unsupported type")
                         };
                     }
@@ -121,8 +121,18 @@ class Loader
                     $constantValue = $reflectionClassConstant->getValue();
                     if ($reflectionClassConstant->getAttributes(name: SensitiveParameter::class, flags: ReflectionAttribute::IS_INSTANCEOF)) {
                         $constantAttributes[SensitiveParameter::class] = [];
-                        if ($cofigConstantType && $stripSensitiveData) {
-                            $constantValue = $cofigConstantType->allowsNull() ? null : '';
+                        if ($stripSensitiveData) {
+                            $constantValue = match (true) {
+                                $configConstantType === null, $configConstantType->allowsNull() => null,
+                                default => match ($configConstantType->getName()) {
+                                    'string' => '',
+                                    'int' => 0,
+                                    'float' => 0.0,
+                                    'bool' => false,
+                                    'array' => [],
+                                    default => throw new ErrorException(message: "Class constant {$configConstantName} has type {$configConstantType->getName()}, which has no empty value to strip it to; make it nullable"),
+                                },
+                            };
                             $constantComments[] = "Default value for {$configConstantName} was stripped as sensitive";
                         }
                     }
@@ -137,18 +147,28 @@ class Loader
                     if ($reflectionAttributesFromEnvironment = $reflectionClassConstant->getAttributes(name: FromEnvironmentVariable::class, flags: ReflectionAttribute::IS_INSTANCEOF)) {
                         foreach ($reflectionAttributesFromEnvironment as $reflectionAttribute) {
                             $attributeInstance = $reflectionAttribute->newInstance();
-                            $constantValue = $attributeInstance->getValue();
                             $arguments = $reflectionAttribute->getArguments();
-                            $constantComments[] = 'Populated from ' . ($arguments['name'] ?? $arguments[0]) . ' environment variable';
+                            $source = ($arguments['name'] ?? $arguments[0]) . ' environment variable';
+                            try {
+                                $constantValue = $attributeInstance->getValue(castAsType: $configConstantType);
+                            } catch (ErrorException $exception) {
+                                throw new ErrorException(message: "Class constant {$configConstantName} could not be populated from {$source}: {$exception->getMessage()}", previous: $exception);
+                            }
+                            $constantComments[] = "Populated from {$source}";
                         }
                     }
                     if ($reflectionAttributesFromIni = $reflectionClassConstant->getAttributes(name: FromIniFile::class, flags: ReflectionAttribute::IS_INSTANCEOF)) {
                         foreach ($reflectionAttributesFromIni as $reflectionAttribute) {
                             $attributeInstance = $reflectionAttribute->newInstance();
                             $attributeInstance->setProjectPath(self::$path);
-                            $constantValue = $attributeInstance->getValue();
                             $arguments = $reflectionAttribute->getArguments();
-                            $constantComments[] = 'Populated from ' . ($arguments['name'] ?? $arguments[0]) . ' in ' . (($arguments['file'] ?? $arguments[1] ?? null) ?: FromIniFile::DEFAULT_PATH) . ' file';
+                            $source = ($arguments['name'] ?? $arguments[0]) . ' in ' . (($arguments['file'] ?? $arguments[1] ?? null) ?: FromIniFile::DEFAULT_PATH) . ' file';
+                            try {
+                                $constantValue = $attributeInstance->getValue(castAsType: $configConstantType);
+                            } catch (ErrorException $exception) {
+                                throw new ErrorException(message: "Class constant {$configConstantName} could not be populated from {$source}: {$exception->getMessage()}", previous: $exception);
+                            }
+                            $constantComments[] = "Populated from {$source}";
                         }
                     }
                     foreach ($constantAttributes as $constantAttributeName => $constantAttributeExtras) {

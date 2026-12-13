@@ -223,6 +223,7 @@ RouteGroup::withRoutes(/* ... */)
 
 Notes:
 
+- `before()` is for request and response processing. Route parameters are validated after the route's `before()` and immediately before the handler, so `before()` sees raw parameters only: `$request->getParameters()` holds them as extracted from the path and query, with path types such as `{id:int}` applied, and `$request->getValidatedParameters()` is still empty. As a result, a `before()` that rejects a request answers before any validator attribute runs and before any validation error is raised. If `before()` returns a new request, its parameters are extracted again and validated once.
 - `before()` receives the current response as its second argument. Returning it, even unchanged, short-circuits the request. Return `null` to continue.
 - Build a short-circuit response from the response passed in rather than `new Response()`: the passed-in response carries the negotiated response format.
 - Because enclosing `after()` callbacks always run, app-wide response policies, such as security or cache headers, also apply to short-circuited responses from route groups and routes. An app-level `before()` that short-circuits must apply such policies itself.

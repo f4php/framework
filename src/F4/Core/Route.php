@@ -257,20 +257,16 @@ class Route implements RouteInterface
         try {
             $handler = $this->getHandler();
             $validator = new Validator(flags: (Config::VALIDATOR_ATTRIBUTES_MUST_BE_CLASSES ? Validator::ALL_ATTRIBUTES_MUST_BE_CLASSES : 0));
-            $parameters = $this->getRequestParameters($request, $pathPrefix);
-            $arguments = $validator->getFilteredArguments(handler: $handler, arguments: $parameters);
-            $request->setParameters($parameters);
-            $request->setValidatedParameters($arguments);
+            // Request middleware sees raw parameters only: validation runs after it,
+            // so that a rejecting before() is not preceded by validator code or validation errors
+            $request->setParameters($this->getRequestParameters($request, $pathPrefix));
             if (isset($this->requestMiddleware)) {
                 HookManager::triggerHook(hookName: HookManager::BEFORE_ROUTE_REQUEST_MIDDLEWARE, context: ['request' => $request, 'route' => $this, 'middleware' => $this->requestMiddleware]);
                 $requestMiddlewareResult = $this->requestMiddleware->invoke(request: $request, response: $response, context: $this);
                 if($requestMiddlewareResult instanceof RequestInterface) {
-                    // If the request was modified by the middleware, save it and revalidate all the parameters
+                    // If the request was modified by the middleware, extract its parameters again
                     $request = $requestMiddlewareResult;
-                    $parameters = $this->getRequestParameters($request, $pathPrefix);
-                    $arguments = $validator->getFilteredArguments(handler: $handler, arguments: $parameters);
-                    $request->setParameters($parameters);
-                    $request->setValidatedParameters($arguments);
+                    $request->setParameters($this->getRequestParameters($request, $pathPrefix));
                 }
                 else if($requestMiddlewareResult instanceof ResponseInterface) {
                     // Short-circuit: skip the handler and this level's response middleware
@@ -280,6 +276,8 @@ class Route implements RouteInterface
                 }
                 HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_REQUEST_MIDDLEWARE, context: ['request' => $request, 'route' => $this, 'middleware' => $this->requestMiddleware]);
             }
+            $arguments = $validator->getFilteredArguments(handler: $handler, arguments: $request->getParameters());
+            $request->setValidatedParameters($arguments);
             HookManager::triggerHook(hookName: HookManager::BEFORE_ROUTE, context: ['route' => $this, 'handler' => $handler, 'parameters' => $arguments]);
             $response->setData($result = ($handler)(...$arguments));
             HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE, context: ['route' => $this, 'result' => $result]);

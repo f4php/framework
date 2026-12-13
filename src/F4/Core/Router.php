@@ -87,10 +87,15 @@ class Router implements RouterInterface
             try {
                 if (isset($this->requestMiddleware)) {
                     HookManager::triggerHook(hookName: HookManager::BEFORE_REQUEST_MIDDLEWARE, context: ['request' => $request, 'middleware' => $this->requestMiddleware]);
-                    $request = match (($requestMiddlewareResult = $this->invokeRequestMiddleware(request: $request, response: $response, context: $matchingRoute)) instanceof RequestInterface) {
-                        true => $requestMiddlewareResult,
-                        default => $request
-                    };
+                    $requestMiddlewareResult = $this->invokeRequestMiddleware(request: $request, response: $response, context: $matchingRoute);
+                    if ($requestMiddlewareResult instanceof RequestInterface) {
+                        $request = $requestMiddlewareResult;
+                    } elseif ($requestMiddlewareResult instanceof ResponseInterface) {
+                        // Short-circuit: skip routing and this level's response middleware
+                        $response = $requestMiddlewareResult;
+                        HookManager::triggerHook(hookName: HookManager::AFTER_REQUEST_MIDDLEWARE, context: ['request' => $request, 'middleware' => $this->requestMiddleware]);
+                        return null;
+                    }
                     HookManager::triggerHook(hookName: HookManager::AFTER_REQUEST_MIDDLEWARE, context: ['request' => $request, 'middleware' => $this->requestMiddleware]);
                 }
                 /**

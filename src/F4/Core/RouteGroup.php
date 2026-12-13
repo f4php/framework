@@ -103,10 +103,15 @@ class RouteGroup implements RouteGroupInterface
             try {
                 if (isset($this->requestMiddleware)) {
                     HookManager::triggerHook(hookName: HookManager::BEFORE_ROUTE_GROUP_REQUEST_MIDDLEWARE, context: ['request' => $request, 'routeGroup' => $this, 'middleware' => $this->requestMiddleware]);
-                    $request = match (($requestMiddlewareResult = $this->invokeRequestMiddleware(request: $request, response: $response, context: $this)) instanceof RequestInterface) {
-                        true => $requestMiddlewareResult,
-                        default => $request
-                    };
+                    $requestMiddlewareResult = $this->invokeRequestMiddleware(request: $request, response: $response, context: $this);
+                    if ($requestMiddlewareResult instanceof RequestInterface) {
+                        $request = $requestMiddlewareResult;
+                    } elseif ($requestMiddlewareResult instanceof ResponseInterface) {
+                        // Short-circuit: skip the route and this level's response middleware
+                        $response = $requestMiddlewareResult;
+                        HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP_REQUEST_MIDDLEWARE, context: ['request' => $request, 'routeGroup' => $this, 'middleware' => $this->requestMiddleware]);
+                        return null;
+                    }
                     HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_GROUP_REQUEST_MIDDLEWARE, context: ['request' => $request, 'routeGroup' => $this, 'middleware' => $this->requestMiddleware]);
                 }
                 HookManager::triggerHook(hookName: HookManager::BEFORE_ROUTE_GROUP, context: ['routeGroup' => $this]);

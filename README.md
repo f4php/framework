@@ -196,6 +196,38 @@ Notes:
 - Never call `session_set_save_handler()` directly. F4 registers handlers itself, and relies on PHP's native store being the one configured in `php.ini`.
 - When `SESSION_ENABLED` is `false`, the app-wide session is a `NullSessionHandler`. Reading it returns nothing and writing to it stores nothing.
 
+### Middleware
+
+Middleware runs at three levels: app-wide (`$f4->before()` / `$f4->after()`), route group, and route. A request passes inward through each `before()`, then the route handler, then outward through each `after()`.
+
+What `before()` returns decides what happens next:
+
+- a `RequestInterface` replaces the request for everything inside that level. App-wide middleware that changes the request causes the route to be matched again;
+- a `ResponseInterface` short-circuits: the response replaces the current one, and everything inside that level is skipped, including the route handler and that level's own `after()`. The `after()` of every enclosing level still runs;
+- anything else is ignored, and processing continues with the same request.
+
+| `before()` returns a response at | Skipped | Still runs |
+|---|---|---|
+| app level | routing, group, route, handler, app `after()` | — |
+| route group | route, handler, group `after()` | app `after()` |
+| route | handler, route `after()` | group and app `after()` |
+
+```php
+RouteGroup::withRoutes(/* ... */)
+    ->setPathPrefix('/admin')
+    ->before(fn ($request, $response) => match (isAdmin()) {
+        true => null,
+        default => $response->withStatus(302)->withHeader('Location', '/login'),
+    });
+```
+
+Notes:
+
+- `before()` receives the current response as its second argument. Returning it, even unchanged, short-circuits the request. Return `null` to continue.
+- Build a short-circuit response from the response passed in rather than `new Response()`: the passed-in response carries the negotiated response format.
+- Because enclosing `after()` callbacks always run, app-wide response policies, such as security or cache headers, also apply to short-circuited responses from route groups and routes. An app-level `before()` that short-circuits must apply such policies itself.
+- The `AFTER_*_REQUEST_MIDDLEWARE` hook of the short-circuiting level still fires; routing hooks of the skipped levels do not.
+
 ## Tests and static analysis
 
 F4 framework package contains unit tests and supports static code analysis with phpstan, using the following commands:

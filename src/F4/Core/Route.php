@@ -273,8 +273,9 @@ class Route implements RouteInterface
                     $request->setValidatedParameters($arguments);
                 }
                 else if($requestMiddlewareResult instanceof ResponseInterface) {
-                    // If the middleware returned a response object, replace the original response with it, and return immediately
+                    // Short-circuit: skip the handler and this level's response middleware
                     $response = $requestMiddlewareResult;
+                    HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_REQUEST_MIDDLEWARE, context: ['request' => $request, 'route' => $this, 'middleware' => $this->requestMiddleware]);
                     return null;
                 }
                 HookManager::triggerHook(hookName: HookManager::AFTER_ROUTE_REQUEST_MIDDLEWARE, context: ['request' => $request, 'route' => $this, 'middleware' => $this->requestMiddleware]);
